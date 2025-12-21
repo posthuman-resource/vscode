@@ -25,13 +25,14 @@ import { IProgressService, ProgressLocation } from '../../../../../platform/prog
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { REVEAL_IN_EXPLORER_COMMAND_ID } from '../../../files/browser/fileConstants.js';
 import { getAttachableImageExtension } from '../../common/chatModel.js';
+import { IMarkdownString, MarkdownString } from '../../../../../base/common/htmlContent.js';
+import { IMarkdownRendererService } from '../../../../../platform/markdown/browser/markdownRenderer.js';
 import { IChatRequestVariableEntry } from '../../common/chatVariableEntries.js';
 import { IChatCodeBlockInfo } from '../chat.js';
 import { CodeBlockPart, ICodeBlockData } from '../codeBlockPart.js';
 import { ChatAttachmentsContentPart } from './chatAttachmentsContentPart.js';
 import { IDisposableReference } from './chatCollections.js';
 import { IChatContentPartRenderContext } from './chatContentParts.js';
-import { EditorPool } from './chatMarkdownContentPart.js';
 import { ChatCollapsibleIOPart, IChatCollapsibleIOCodePart, IChatCollapsibleIODataPart } from './chatToolInputOutputContentPart.js';
 
 /**
@@ -45,22 +46,27 @@ export class ChatToolOutputContentSubPart extends Disposable {
 	private _currentWidth: number = 0;
 	private readonly _editorReferences: IDisposableReference<CodeBlockPart>[] = [];
 	public readonly domNode: HTMLElement;
-
 	readonly codeblocks: IChatCodeBlockInfo[] = [];
 
 	constructor(
 		private readonly context: IChatContentPartRenderContext,
-		private readonly editorPool: EditorPool,
 		private readonly parts: ChatCollapsibleIOPart[],
-		width: number,
-		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
+		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@IContextMenuService private readonly _contextMenuService: IContextMenuService,
 		@IFileService private readonly _fileService: IFileService,
+		@IMarkdownRendererService private readonly _markdownRendererService: IMarkdownRendererService,
 	) {
 		super();
-		this._currentWidth = width;
 		this.domNode = this.createOutputContents();
+		this._currentWidth = context.currentWidth();
+	}
+
+	private toMdString(value: string | IMarkdownString): MarkdownString {
+		if (typeof value === 'string') {
+			return new MarkdownString('').appendText(value);
+		}
+		return new MarkdownString(value.value, { isTrusted: value.isTrusted });
 	}
 
 	private createOutputContents(): HTMLElement {
@@ -148,6 +154,13 @@ export class ChatToolOutputContentSubPart extends Disposable {
 	}
 
 	private addCodeBlock(part: IChatCollapsibleIOCodePart, container: HTMLElement) {
+		if (part.title) {
+			const title = dom.$('div.chat-confirmation-widget-title');
+			const renderedTitle = this._register(this._markdownRendererService.render(this.toMdString(part.title)));
+			title.appendChild(renderedTitle.element);
+			container.appendChild(title);
+		}
+
 		const data: ICodeBlockData = {
 			languageId: part.languageId,
 			textModel: Promise.resolve(part.textModel),
@@ -156,9 +169,9 @@ export class ChatToolOutputContentSubPart extends Disposable {
 			element: this.context.element,
 			parentContextKeyService: this.contextKeyService,
 			renderOptions: part.options,
-			chatSessionId: this.context.element.sessionId,
+			chatSessionResource: this.context.element.sessionResource,
 		};
-		const editorReference = this._register(this.editorPool.get());
+		const editorReference = this._register(this.context.editorPool.get());
 		editorReference.object.render(data, this._currentWidth || 300);
 		this._register(editorReference.object.onDidChangeContentHeight(() => this._onDidChangeHeight.fire()));
 		container.appendChild(editorReference.object.element);

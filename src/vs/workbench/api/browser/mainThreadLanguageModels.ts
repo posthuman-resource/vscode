@@ -14,7 +14,7 @@ import { URI, UriComponents } from '../../../base/common/uri.js';
 import { localize } from '../../../nls.js';
 import { ExtensionIdentifier } from '../../../platform/extensions/common/extensions.js';
 import { ILogService } from '../../../platform/log/common/log.js';
-import { resizeImage } from '../../contrib/chat/browser/imageUtils.js';
+import { resizeImage } from '../../contrib/chat/browser/chatImageUtils.js';
 import { ILanguageModelIgnoredFilesService } from '../../contrib/chat/common/ignoredFiles.js';
 import { IChatMessage, IChatResponsePart, ILanguageModelChatResponse, ILanguageModelChatSelector, ILanguageModelsService } from '../../contrib/chat/common/languageModels.js';
 import { IAuthenticationAccessService } from '../../services/authentication/browser/authenticationAccessService.js';
@@ -261,7 +261,7 @@ class LanguageModelAccessAuthProvider implements IAuthenticationProvider {
 	}
 	removeSession(sessionId: string): Promise<void> {
 		if (this._session) {
-			this._onDidChangeSessions.fire({ added: [], changed: [], removed: [this._session!] });
+			this._onDidChangeSessions.fire({ added: [], changed: [], removed: [this._session] });
 			this._session = undefined;
 		}
 		return Promise.resolve();
