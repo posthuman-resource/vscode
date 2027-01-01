@@ -16,9 +16,11 @@
     "documentSyntaxHighlighting",
     "externalUriOpener",
     "linkPresentation",
+    "resolvers",
     "textDocumentReadonly",
     "textEditorDiffInformation",
-    "workspaceEditUndoStops"
+    "workspaceEditUndoStops",
+    "workspaceTrust"
   ],
   "engines": {
     "vscode": "^1.70.0"
@@ -2157,6 +2159,12 @@
             "default": false,
             "description": "%markdown.preview.doubleClickToSwitchToEditor.desc%",
             "scope": "resource"
+          },
+          "markdown.preview.runCodeBlockWarning.enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "%markdown.preview.runCodeBlockWarning.enabled.desc%",
+            "scope": "application"
           },
           "markdown.preview.openMarkdownLinks": {
             "type": "string",

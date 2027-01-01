@@ -13,8 +13,10 @@ import { getSafeNotificationMessage } from '../util/notification';
 import { MdLinkOpener } from '../util/openDocumentLink';
 import { areUrisEqual, getMarkdownLocalResourceRoots, WebviewResourceProvider } from '../util/resources';
 import { urlToUri } from '../util/url';
+import { generateUuid } from '../util/uuid';
 import { ImageInfo, MdDocumentRenderer } from './documentRenderer';
 import { MarkdownPreviewConfigurationManager } from './previewConfig';
+import { canRunCodeBlocks, runCodeBlock, workspaceHasOwnStyles } from './runCodeBlock';
 import { scrollEditorToLine, StartingScrollFragment, StartingScrollLine, StartingScrollLocation } from './scrolling';
 import { getVisibleLine, LastScrollLocation, TopmostLineMonitor } from './topmostLineMonitor';
 import type { DiffScrollSyncData, FromWebviewMessage, MarkdownPreviewLineChanges, ToWebviewMessage } from '../../types/previewMessaging';
@@ -104,6 +106,11 @@ class MarkdownPreview extends Disposable implements WebviewResourceProvider {
 	 * from `webview.html` when the panel is revealed again, so that html must be refreshed before then.
 	 */
 	#webviewHtmlOutOfDate = false;
+
+	/** Comes with every request to run a code block. Only the page that is currently loaded has it, and only if it may run them. */
+	#runCodeBlockToken?: string;
+	/** Whether that page has styles from the workspace. It can still have them for a moment after the settings have changed. */
+	#pageHasWorkspaceStyles = false;
 	#isScrolling = false;
 	#scrollingTimer?: NodeJS.Timeout;
 
@@ -217,6 +224,12 @@ class MarkdownPreview extends Disposable implements WebviewResourceProvider {
 					this.#onDidClickPreviewLink(e.href);
 					break;
 
+				case 'runCodeBlock':
+					if (this.#runCodeBlockToken && e.token === this.#runCodeBlockToken) {
+						runCodeBlock({ ...e, hasOwnStyles: e.hasOwnStyles || this.#pageHasWorkspaceStyles }, this.#resource);
+					}
+					break;
+
 				case 'showPreviewSecuritySelector':
 					vscode.commands.executeCommand('markdown.showPreviewSecuritySelector', e.source);
 					break;
@@ -253,6 +266,14 @@ class MarkdownPreview extends Disposable implements WebviewResourceProvider {
 
 	public get isDiffView(): boolean {
 		return this.#isDiffView;
+	}
+
+	/**
+	 * In a diff, the code can be outdated and has markers for the changes in it. Scripts in a document could run its code
+	 * blocks without the user.
+	 */
+	get #canRunCodeBlocks(): boolean {
+		return !this.#isDiffView && !this.#contentProvider.allowsScripts(this.#resource) && canRunCodeBlocks();
 	}
 
 	public get state() {
@@ -372,13 +393,19 @@ class MarkdownPreview extends Disposable implements WebviewResourceProvider {
 			}
 		}
 
+		const runCodeBlockToken = this.#canRunCodeBlocks ? generateUuid() : undefined;
+		const pageHasWorkspaceStyles = workspaceHasOwnStyles(this.#resource);
 		const content = await (shouldReloadPage
-			? this.#contentProvider.renderDocument(document, this, this.#previewConfigurations, this.#line, selectedLine, this.state, this.#imageInfo, lineChanges, diffScrollSync, this.#disposeCts.token)
+			? this.#contentProvider.renderDocument(document, this, this.#previewConfigurations, this.#line, selectedLine, this.state, this.#imageInfo, lineChanges, diffScrollSync, runCodeBlockToken, this.#disposeCts.token)
 			: this.#contentProvider.renderBody(document, this, lineChanges));
 
 		// Another call to `doUpdate` may have happened.
 		// Make sure we are still updating for the correct document
 		if (this.#currentVersion?.equals(pendingVersion)) {
+			if (shouldReloadPage) {
+				this.#runCodeBlockToken = runCodeBlockToken;
+				this.#pageHasWorkspaceStyles = pageHasWorkspaceStyles;
+			}
 			this.#updateWebviewContent(content.html, shouldReloadPage, lineChanges, diffScrollSync);
 			this.#updateImageWatchers(content.containingImages);
 		}

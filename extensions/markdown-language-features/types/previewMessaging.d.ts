@@ -73,6 +73,14 @@ export namespace FromWebviewMessage {
 		readonly href: string;
 	}
 
+	export interface RunCodeBlock extends BaseMessage {
+		readonly type: 'runCodeBlock';
+		readonly token: string;
+		readonly code: string;
+		readonly isOnScreen: boolean;
+		readonly hasOwnStyles: boolean;
+	}
+
 	export interface ShowPreviewSecuritySelector extends BaseMessage {
 		readonly type: 'showPreviewSecuritySelector';
 	}
@@ -87,6 +95,7 @@ export namespace FromWebviewMessage {
 		| RevealLine
 		| DidClick
 		| ClickLink
+		| RunCodeBlock
 		| ShowPreviewSecuritySelector
 		| PreviewStyleLoadError
 		;

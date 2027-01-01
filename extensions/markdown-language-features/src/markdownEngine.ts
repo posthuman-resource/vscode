@@ -82,6 +82,8 @@ class TokenCache {
 export interface RenderOutput {
 	html: string;
 	containingImages: Set<string>;
+	/** Whether the document has code blocks that are written in HTML. */
+	hasHtmlCodeBlocks: boolean;
 }
 
 interface RenderEnv {
@@ -215,7 +217,8 @@ export class MarkdownItEngine implements IMdParser {
 
 		return {
 			html,
-			containingImages: env.containingImages
+			containingImages: env.containingImages,
+			hasHtmlCodeBlocks: tokens.some(token => [token, ...token.children ?? []].some(({ type, content }) => type.startsWith('html_') && /<pre\b/i.test(content))),
 		};
 	}
 

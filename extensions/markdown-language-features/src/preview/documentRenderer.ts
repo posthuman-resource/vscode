@@ -28,6 +28,8 @@ const previewStrings = {
 	cspAlertMessageTitle: vscode.l10n.t("Potentially unsafe or insecure content has been disabled in the Markdown preview. Change the Markdown preview security setting to allow insecure content or enable scripts"),
 
 	cspAlertMessageLabel: vscode.l10n.t("Content Disabled Security Warning"),
+
+	runCodeBlock: vscode.l10n.t("Run in Terminal"),
 };
 
 export interface MarkdownContentProviderOutput {
@@ -79,6 +81,7 @@ export class MdDocumentRenderer {
 		imageInfo: readonly ImageInfo[],
 		lineChanges: MarkdownPreviewLineChanges | undefined,
 		diffScrollSync: DiffScrollSyncData | undefined,
+		runCodeBlockToken: string | undefined,
 		token: vscode.CancellationToken
 	): Promise<MarkdownContentProviderOutput> {
 		const sourceUri = markdownDocument.uri;
@@ -114,7 +117,7 @@ export class MdDocumentRenderer {
 				<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
 				<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(csp)}">
 				<meta id="vscode-markdown-preview-data"
-					data-settings="${escapeAttribute(JSON.stringify(initialData))}"
+					data-settings="${escapeAttribute(JSON.stringify({ ...initialData, runCodeBlockToken }))}"
 					data-strings="${escapeAttribute(JSON.stringify(previewStrings))}"
 					data-state="${escapeAttribute(JSON.stringify(state || {}))}"
 					data-initial-md-content="${escapeAttribute(body.html)}">
@@ -149,11 +152,16 @@ export class MdDocumentRenderer {
 		const rendered = await this.#engine.render(input, resourceProvider);
 		// The webview sets `dir="auto"` on the root after parsing: parsing content under a `dir="auto"`
 		// ancestor is quadratic in Chromium and takes many seconds for large documents.
-		const html = `<div class="markdown-body">${rendered.html}<div class="code-line" data-line="${markdownDocument.lineCount}"></div></div>`;
+		const html = `<div class="markdown-body"${rendered.hasHtmlCodeBlocks ? ' data-has-html-code-blocks' : ''}>${rendered.html}<div class="code-line" data-line="${markdownDocument.lineCount}"></div></div>`;
 		return {
 			html,
 			containingImages: rendered.containingImages
 		};
+	}
+
+	/** Whether scripts that are in the document run in its preview. */
+	public allowsScripts(resource: vscode.Uri): boolean {
+		return this.#cspArbiter.getSecurityLevelForResource(resource) === MarkdownPreviewSecurityLevel.AllowScriptsAndAllContent;
 	}
 
 	public renderFileNotFoundDocument(resource: vscode.Uri): string {

@@ -30,6 +30,7 @@
 	"markdown.preview.fontSize.desc": "Controls the font size in pixels used in the Markdown preview and Markdown editor.",
 	"markdown.preview.lineHeight.desc": "Controls the line height used in the Markdown preview and Markdown editor. This number is relative to the font size.",
 	"markdown.preview.markEditorSelection.desc": "Mark the current editor selection in the Markdown preview.",
+	"markdown.preview.runCodeBlockWarning.enabled.desc": "Controls whether the Markdown preview warns before running a code block that isn't fully on the screen, has hidden characters, or is in a document or workspace with styles, drawings or formulas that can change how code looks.",
 	"markdown.preview.scrollEditorWithPreview.desc": "When a Markdown preview is scrolled, update the view of the editor.",
 	"markdown.preview.scrollPreviewWithEditor.desc": "When a Markdown editor is scrolled, update the view of the preview.",
 	"markdown.preview.title": "Open Preview",
@@ -119,7 +120,7 @@
 	"configuration.markdown.editor.filePaste.videoSnippet": "Snippet used when adding videos to Markdown. This snippet can use the following variables:\n- `${src}` — The resolved path of the video file.\n- `${title}` — The title used for the video. A snippet placeholder will automatically be created for this variable.",
 	"configuration.markdown.editor.filePaste.audioSnippet": "Snippet used when adding audio to Markdown. This snippet can use the following variables:\n- `${src}` — The resolved path of the audio  file.\n- `${title}` — The title used for the audio. A snippet placeholder will automatically be created for this variable.",
 	"configuration.markdown.editor.updateLinksOnPaste.enabled": "Enable/disable a paste option that updates links and reference in text that is copied and pasted between Markdown editors.\n\nTo use this feature, after pasting text that contains updatable links, just click on the Paste Widget and select `Paste and update pasted links`.",
-	"workspaceTrust": "Required for loading styles configured in the workspace.",
+	"workspaceTrust": "Required for loading styles configured in the workspace and for running code blocks from the preview.",
 	"markdown.editor.cursorLeft.title": {
 		"message": "Move Cursor Left",
 		"comment": [

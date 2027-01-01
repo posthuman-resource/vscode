@@ -8,6 +8,8 @@ import { onceDocumentLoaded } from './events';
 import { createPosterForVsCode } from './messaging';
 import { getEditorLineNumberForPageOffset, getElementsForSourceLine, getElementsForSourceLineRange, getLineElementForFragment, scrollToRevealSourceLine } from './scroll-sync';
 import { SettingsManager, getData, getRawData } from './settings';
+import { getStrings } from './strings';
+import { hasOwnStyles, isOnScreen } from './visibility';
 import throttle = require('lodash.throttle');
 import morphdom from 'morphdom';
 import type { MarkdownPreviewChangeIndicator, MarkdownPreviewInnerChange, MarkdownPreviewLineChanges, ToWebviewMessage } from '../types/previewMessaging';
@@ -15,6 +17,13 @@ import { isOfScheme, Schemes } from '../src/util/schemes';
 import { DiffScrollSyncManager } from './diffScrollSync';
 import { areNodesEqual } from '../src/util/previewNodeEquality';
 import { updateSourceLineAttributes } from '../src/util/sourceLineMap';
+
+/**
+ * Languages of code blocks that can run in the terminal, as authors write them after the opening fence.
+ */
+const shellLanguages = new Set(['bash', 'fish', 'powershell', 'ps1', 'pwsh', 'sh', 'shell', 'shellscript', 'zsh']);
+
+let documentHasOwnStyles = false;
 
 let scrollDisabledCount = 0;
 let scrollDisabledTimer: number | undefined;
@@ -132,6 +141,7 @@ onceDocumentLoaded(() => {
 		'text/html'
 	);
 	setAutoDirection(markDownHtml);
+	documentHasOwnStyles = hasOwnStyles(markDownHtml);
 
 	const newElements = [...markDownHtml.body.children];
 	document.body.append(...newElements);
@@ -145,6 +155,7 @@ onceDocumentLoaded(() => {
 	const scrollProgress = state.scrollProgress;
 	addImageContexts();
 	addCodeBlockCopyButtons();
+	addCodeBlockRunButtons();
 	applyLineChanges(lineChanges);
 	if (typeof scrollProgress === 'number' && !settings.settings.fragment) {
 		doAfterImagesLoaded(() => {
@@ -311,6 +322,53 @@ function addCodeBlockCopyButtons() {
 	}
 }
 
+function createRunIcon(): SVGElement {
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('focusable', 'false');
+	svg.setAttribute('width', '16');
+	svg.setAttribute('height', '16');
+	svg.setAttribute('viewBox', '0 0 16 16');
+	svg.setAttribute('fill', 'none');
+	const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+	path.setAttribute('d', 'M4.74514 3.06414C4.41183 2.87665 4 3.11751 4 3.49993V12.5002C4 12.8826 4.41182 13.1235 4.74512 12.936L12.7454 8.43601C13.0852 8.24486 13.0852 7.75559 12.7454 7.56443L4.74514 3.06414ZM3 3.49993C3 2.35268 4.2355 1.63011 5.23541 2.19257L13.2357 6.69286C14.2551 7.26633 14.2551 8.73415 13.2356 9.30759L5.23537 13.8076C4.23546 14.37 3 13.6474 3 12.5002V3.49993Z');
+	path.setAttribute('fill', 'currentColor');
+	svg.appendChild(path);
+	return svg;
+}
+
+function addCodeBlockRunButtons() {
+	const token = settings.settings.runCodeBlockToken;
+	if (!token) {
+		return;
+	}
+
+	for (const code of document.querySelectorAll<HTMLElement>('pre > code')) {
+		const pre = code.parentElement!;
+		const language = /(?:^|\s)language-(?<language>\S+)/.exec(code.className)?.groups?.language;
+		// A click anywhere on a label also clicks the first button in it
+		if (!language || !shellLanguages.has(language.toLowerCase()) || pre.querySelector('.code-block-run-button') || pre.closest('label')) {
+			continue;
+		}
+
+		const label = getStrings().runCodeBlock;
+		const button = document.createElement('button');
+		button.className = 'code-block-run-button';
+		// Otherwise, pressing Enter in a form around it clicks it
+		button.type = 'button';
+		button.title = label;
+		button.setAttribute('aria-label', label);
+		button.appendChild(createRunIcon());
+		button.addEventListener('click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			messaging.postMessage('runCodeBlock', { token, code: code.textContent ?? '', isOnScreen: isOnScreen(code), hasOwnStyles: documentHasOwnStyles });
+		});
+		// Left of the copy button, so also before it in the tab order
+		code.after(button);
+	}
+}
+
 async function copyImage(image: HTMLImageElement, retries = 5) {
 	if (!document.hasFocus() && retries > 0) {
 		// copyImage is called at the same time as webview.reveal, which means this function is running whilst the webview is gaining focus.
@@ -387,6 +445,9 @@ window.addEventListener('message', async event => {
 			const parser = new DOMParser();
 			const newContent = parser.parseFromString(data.content, 'text/html'); // CodeQL [SM03712] This renderers content from the workspace into the Markdown preview. Webviews (and the markdown preview) have many other security measures in place to make this safe
 
+			// Content that the document moved out of its root stays in the page when the root is updated
+			documentHasOwnStyles ||= hasOwnStyles(newContent);
+
 			// Strip out meta http-equiv tags
 			for (const metaElement of Array.from(newContent.querySelectorAll('meta'))) {
 				if (metaElement.hasAttribute('http-equiv')) {
@@ -444,6 +505,7 @@ window.addEventListener('message', async event => {
 			window.dispatchEvent(new CustomEvent('vscode.markdown.updateContent'));
 			addImageContexts();
 			addCodeBlockCopyButtons();
+			addCodeBlockRunButtons();
 			applyLineChanges(lineChanges);
 			break;
 		}

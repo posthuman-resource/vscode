@@ -16,6 +16,7 @@ export interface PreviewSettings {
 	readonly scrollPreviewWithEditor?: boolean;
 	readonly scrollEditorWithPreview: boolean;
 	readonly disableSecurityWarnings: boolean;
+	readonly runCodeBlockToken?: string;
 	readonly doubleClickToSwitchToEditor: boolean;
 	readonly webviewResourceRoot: string;
 }

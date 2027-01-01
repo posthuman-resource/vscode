@@ -17,13 +17,14 @@ import { MdLinkOpener } from '../util/openDocumentLink';
 import { createNewMarkdownEngine, emptyContributions } from './engine';
 import { nulLogger } from './nulLogging';
 
-const strictCsp = new class implements ContentSecurityPolicyArbiter {
-	getSecurityLevelForResource() { return MarkdownPreviewSecurityLevel.Strict; }
+class TestCspArbiter implements ContentSecurityPolicyArbiter {
+	level = MarkdownPreviewSecurityLevel.Strict;
+	getSecurityLevelForResource() { return this.level; }
 	setSecurityLevelForResource() { return Promise.resolve(); }
 	shouldAllowSvgsForResource() { }
 	shouldDisableSecurityWarnings() { return false; }
 	setShouldDisableSecurityWarning() { return Promise.resolve(); }
-};
+}
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -89,9 +90,9 @@ suite('Markdown preview webview html', () => {
 	});
 
 	/** Opens a dynamic preview of `file` in the first column and waits for its first render. */
-	async function openPreview(): Promise<{ panel: vscode.WebviewPanel; renderer: MdDocumentRenderer }> {
+	async function openPreview(cspArbiter = new TestCspArbiter()): Promise<{ panel: vscode.WebviewPanel; preview: DynamicMarkdownPreview; renderer: MdDocumentRenderer }> {
 		const extensionUri = vscode.extensions.getExtension('vscode.markdown-language-features')!.extensionUri;
-		const renderer = new MdDocumentRenderer(createNewMarkdownEngine(), { extensionUri }, strictCsp, emptyContributions, nulLogger);
+		const renderer = new MdDocumentRenderer(createNewMarkdownEngine(), { extensionUri }, cspArbiter, emptyContributions, nulLogger);
 		const topmostLineMonitor = new TopmostLineMonitor();
 		const panel = vscode.window.createWebviewPanel(DynamicMarkdownPreview.viewType, 'preview', vscode.ViewColumn.One, { enableFindWidget: true });
 		const preview = DynamicMarkdownPreview.revive(
@@ -106,7 +107,7 @@ suite('Markdown preview webview html', () => {
 		);
 		disposables.push(preview, topmostLineMonitor);
 		assert.ok(await waitFor(() => panel.webview.html.includes('marker-one'), 10_000), 'initial render');
-		return { panel, renderer };
+		return { panel, preview, renderer };
 	}
 
 	test('is brought up to date when the panel is hidden after an in-place update', async () => {
@@ -161,5 +162,24 @@ suite('Markdown preview webview html', () => {
 		panel.reveal(vscode.ViewColumn.One);
 		assert.ok(await waitFor(() => panel.visible, 5_000), 'panel revealed');
 		assert.ok(await waitFor(() => panel.webview.html.includes('marker-three'), 5_000), 'the scheduled refresh dropped the forced reload');
+	});
+
+	test('can run code blocks only if scripts in the document are blocked', async () => {
+		const cspArbiter = new TestCspArbiter();
+		const { panel, preview } = await openPreview(cspArbiter);
+		const tokens: (string | undefined)[] = [];
+		const reload = async (level: MarkdownPreviewSecurityLevel) => {
+			const { html } = panel.webview;
+			tokens.push(/runCodeBlockToken&quot;:&quot;(?<token>[\w-]+)/.exec(html)?.groups?.token);
+			cspArbiter.level = level;
+			preview.refresh();
+			assert.ok(await waitFor(() => panel.webview.html !== html, 5_000), 'page reloaded');
+		};
+		await reload(MarkdownPreviewSecurityLevel.AllowScriptsAndAllContent);
+		await reload(MarkdownPreviewSecurityLevel.Strict);
+		await reload(MarkdownPreviewSecurityLevel.Strict);
+
+		// Each page has its own token, so that requests from the page with scripts can't arrive late and still count
+		assert.deepStrictEqual(tokens.map((token, i) => token && tokens.indexOf(token) === i), [true, undefined, true]);
 	});
 });

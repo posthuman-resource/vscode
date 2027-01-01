@@ -49,6 +49,13 @@ suite('markdown.engine', () => {
 		});
 	});
 
+	test('Notices code blocks that are written in HTML', async () => {
+		const engine = createNewMarkdownEngine();
+		const inputs = ['```html\n<pre></pre>\n```\n\n`<pre>` <preview-card>text</preview-card>', '<pre># <code>echo</code></pre>', 'text <PRE dir="rtl">'];
+		const results = await Promise.all(inputs.map(input => engine.render(input)));
+		assert.deepStrictEqual(results.map(result => result.hasHtmlCodeBlocks), [false, true, true]);
+	});
+
 	suite('front-matter', () => {
 		const settingName = 'preview.frontMatter';
 		const input = '---\ntitle: Hello\n---\n\n# World';
