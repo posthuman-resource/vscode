@@ -36,7 +36,7 @@ const source = 'file:///workspace/README.md';
 
 /** A preview page like the one `MdDocumentRenderer` renders, showing `initialContent`. */
 async function previewHtml(initialContent: string): Promise<string> {
-	const settings = { source, scrollEditorWithPreview: false, disableSecurityWarnings: true, doubleClickToSwitchToEditor: false, webviewResourceRoot: 'https://example.invalid/' };
+	const settings = { source, scrollEditorWithPreview: false, disableSecurityWarnings: true, doubleClickToSwitchToEditor: true, webviewResourceRoot: 'https://example.invalid/' };
 	const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline';`;
 	return `<!DOCTYPE html>
 		<html>
@@ -48,7 +48,8 @@ async function previewHtml(initialContent: string): Promise<string> {
 				data-state="{}"
 				data-initial-md-content="${escapeAttribute(initialContent)}">
 			<script nonce="${nonce}">
-				window.acquireVsCodeApi = () => ({ getState: () => undefined, setState: () => { }, postMessage: () => { } });
+				window.postedMessages = [];
+				window.acquireVsCodeApi = () => ({ getState: () => undefined, setState: () => { }, postMessage: message => window.postedMessages.push(message) });
 			</script>
 			<script nonce="${nonce}">${escapeScript(await bundle('pre.ts'))}</script>
 		</head>
@@ -103,6 +104,27 @@ it('takes the direction of the preview root from its content', async () => {
 		directions.push(await rootDirection());
 
 		assert.deepStrictEqual(directions, ['rtl', 'rtl', 'rtl']);
+	} finally {
+		await browser.close();
+	}
+});
+
+it('does not switch to the editor when a button is double-clicked', async () => {
+	const browser = await chromium.launch();
+	try {
+		const page = await browser.newPage();
+		await page.setContent(await previewHtml('<div class="markdown-body"><p class="code-line">text</p><pre><code class="code-line">code</code></pre></div>'));
+		await page.waitForSelector('.code-block-copy-button');
+
+		/** Double-clicks an element and returns whether the preview asked to show the source. */
+		const switchesToEditor = async (selector: string) => {
+			await page.dblclick(selector, { force: true });
+			return page.evaluate(() => (window as unknown as { postedMessages: { type: string }[] }).postedMessages.splice(0).some(message => message.type === 'didClick'));
+		};
+		assert.deepStrictEqual({
+			button: await switchesToEditor('.code-block-copy-button'),
+			text: await switchesToEditor('p'),
+		}, { button: false, text: true });
 	} finally {
 		await browser.close();
 	}

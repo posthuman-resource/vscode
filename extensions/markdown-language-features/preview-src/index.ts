@@ -752,9 +752,9 @@ document.addEventListener('dblclick', event => {
 		return;
 	}
 
-	// Ignore clicks on links
+	// Ignore clicks on links and buttons
 	for (let node = event.target as HTMLElement; node; node = node.parentNode as HTMLElement) {
-		if (node.tagName === 'A') {
+		if (node.tagName === 'A' || node.tagName === 'BUTTON') {
 			return;
 		}
 	}
